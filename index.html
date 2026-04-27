@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shwapno | SwiftCart Final</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, onSnapshot, query, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Local environment support (VS Code)
+        let firebaseConfig = {};
+        try {
+            firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        } catch (e) {
+            console.warn("Firebase config not found, running in offline mode.");
+        }
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'shwapno-local-test';
+
+        // Only initialize if config exists
+        if (firebaseConfig.apiKey) {
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            const db = getFirestore(app);
+            window.swiftCart = { auth, db, appId, user: null, isOnline: true };
+        } else {
+            window.swiftCart = { isOnline: false, appId };
+            console.log("App running in local preview mode without Firebase.");
+        }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            user-select: none;
+            overscroll-behavior: none;
+        }
+
+        .scanner-line {
+            height: 2px;
+            background: #ed1c24;
+            box-shadow: 0 0 15px #ed1c24;
+            position: absolute;
+            width: 100%;
+            animation: scan-move 2.5s infinite linear;
+        }
+
+        @keyframes scan-move {
+            0% { top: 0%; opacity: 0; }
+            50% { top: 50%; opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        .tab-bar-item.active {
+            color: #ed1c24;
+        }
+        
+        .tab-bar-item.active i {
+            transform: translateY(-4px);
+            transition: all 0.3s ease;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen bg-slate-200">
+
+    <div id="app-container" class="w-full max-w-md h-[844px] bg-white shadow-2xl relative overflow-hidden flex flex-col md:rounded-[3rem]">
+        
+        <!-- Screen: Entry Gate -->
+        <div id="screen-gate" class="absolute inset-0 z-50 bg-slate-900 text-white flex flex-col items-center justify-center p-10 transition-transform duration-700">
+            <img src="https://www.shwapno.com/images/shwapno_logo.png" class="h-12 mb-12 brightness-0 invert">
+            <div class="relative w-64 h-64 border-2 border-white/20 rounded-[3rem] bg-black/40 flex items-center justify-center overflow-hidden mb-10">
+                <div class="scanner-line"></div>
+                <i data-lucide="qr-code" class="w-20 h-20 text-white/10"></i>
+            </div>
+            <h1 class="text-2xl font-black text-center mb-2">Gate-e Scan Korun</h1>
+            <p class="text-slate-400 text-center text-sm mb-12">Shopping shuru korte Shwapno outlet-er QR code scan korun.</p>
+            <button onclick="unlockGate()" class="w-full bg-red-600 hover:bg-red-700 py-5 rounded-3xl font-black text-lg transition-all active:scale-95 shadow-xl shadow-red-900/40">
+                Gate Scan Simulation
+            </button>
+        </div>
+
+        <!-- Main Content Area -->
+        <main id="main-content" class="flex-1 overflow-hidden flex flex-col">
+            
+            <!-- Dashboard Section -->
+            <section id="screen-dashboard" class="flex-1 overflow-y-auto no-scrollbar p-6 space-y-6">
+                <header class="flex justify-between items-center mb-2">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-full border-2 border-red-500 overflow-hidden">
+                            <img src="https://lh3.googleusercontent.com/a/ACg8ocJ2-5DCmCTagrdVyX217NNJsTdEjG34zPwzQVxQ5wCboAK4Jx4skg=s360-c-no" class="w-full h-full object-cover">
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-black text-slate-400 uppercase">Arafat Bhai</p>
+                            <h2 class="text-lg font-black text-slate-800">Assalamu Alaikum</h2>
+                        </div>
+                    </div>
+                    <img src="https://www.shwapno.com/images/shwapno_logo.png" class="h-6">
+                </header>
+
+                <!-- Balance Card -->
+                <div class="bg-red-600 rounded-[2.5rem] p-8 text-white shadow-xl relative overflow-hidden">
+                    <div class="relative z-10">
+                        <p class="text-xs font-bold text-red-100 uppercase tracking-widest mb-1">Available Balance</p>
+                        <h3 class="text-4xl font-black mb-6">৳ 5,420.00</h3>
+                        <button class="bg-white/20 backdrop-blur-md px-6 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:bg-white/30 transition-all">
+                            <i data-lucide="plus-circle" class="w-4 h-4"></i> Top Up Wallet
+                        </button>
+                    </div>
+                    <i data-lucide="wallet" class="absolute -right-4 -bottom-4 w-32 h-32 text-white/10 rotate-12"></i>
+                </div>
+
+                <!-- Quick Action Buttons -->
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="changeTab('scanner')" class="bg-white border border-slate-100 p-6 rounded-[2.5rem] flex flex-col items-center shadow-sm active:scale-95 transition-all">
+                        <div class="w-12 h-12 bg-red-50 rounded-2xl flex items-center justify-center mb-3">
+                            <i data-lucide="scan" class="text-red-600"></i>
+                        </div>
+                        <span class="text-[10px] font-black uppercase text-slate-500">Scan Product</span>
+                    </button>
+                    <button onclick="changeTab('cart')" class="bg-white border border-slate-100 p-6 rounded-[2.5rem] flex flex-col items-center shadow-sm active:scale-95 transition-all">
+                        <div class="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center mb-3">
+                            <i data-lucide="shopping-bag" class="text-slate-800"></i>
+                        </div>
+                        <span class="text-[10px] font-black uppercase text-slate-500">View Cart</span>
+                    </button>
+                </div>
+
+                <!-- Nearest Store Card -->
+                <div class="bg-white border border-slate-100 rounded-[2.5rem] p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="font-black text-slate-800 text-sm">Nearest Outlet</h4>
+                        <span class="text-[10px] font-bold text-red-600">Active Now</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-red-600 rounded-2xl flex items-center justify-center text-white font-black italic">S</div>
+                        <div>
+                            <h5 class="font-bold text-slate-800">Shwapno Gulshan-1</h5>
+                            <p class="text-xs text-slate-400">0.8km away • Not Busy</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Product Scanner Section -->
+            <section id="screen-scanner" class="hidden flex-1 flex flex-col bg-slate-900 text-white overflow-hidden">
+                <header class="p-6 flex justify-between items-center">
+                    <button onclick="changeTab('dashboard')" class="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center"><i data-lucide="arrow-left"></i></button>
+                    <span class="font-black text-xs uppercase tracking-widest text-white">Scanner</span>
+                    <div class="w-10"></div>
+                </header>
+                
+                <div class="flex-1 flex flex-col items-center justify-center px-8 pb-32 overflow-y-auto no-scrollbar">
+                    <!-- Virtual Camera Frame -->
+                    <div class="relative w-full aspect-square max-w-[280px] border-4 border-red-500 rounded-[3rem] overflow-hidden bg-black/60 mb-10 shadow-2xl shrink-0">
+                        <div class="scanner-line"></div>
+                        <div class="absolute inset-0 border-[30px] border-black/40"></div>
+                        <i data-lucide="maximize" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 text-white/5"></i>
+                    </div>
+
+                    <!-- Manual Scan Options -->
+                    <div class="w-full space-y-3">
+                        <p class="text-[10px] font-black uppercase text-slate-500 text-center tracking-tighter mb-2">Simulation: Select item to scan</p>
+                        <div class="grid grid-cols-1 gap-3">
+                            <button onclick="addItem('890123', 'Milk (1L)', 120)" class="flex items-center gap-4 bg-white/5 border border-white/10 p-4 rounded-3xl active:bg-red-600/20 transition-all">
+                                <div class="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center text-white"><i data-lucide="package" class="w-5 h-5"></i></div>
+                                <div class="flex-1 text-left"><h6 class="font-bold text-sm text-white">Milk (1L)</h6><p class="text-[10px] text-slate-400">৳120.00</p></div>
+                                <i data-lucide="plus" class="w-4 h-4 text-red-500"></i>
+                            </button>
+                            <button onclick="addItem('456789', 'Lays Chips', 65)" class="flex items-center gap-4 bg-white/5 border border-white/10 p-4 rounded-3xl active:bg-red-600/20 transition-all">
+                                <div class="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center text-white"><i data-lucide="cookie" class="w-5 h-5"></i></div>
+                                <div class="flex-1 text-left"><h6 class="font-bold text-sm text-white">Lays Chips</h6><p class="text-[10px] text-slate-400">৳65.00</p></div>
+                                <i data-lucide="plus" class="w-4 h-4 text-red-500"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Cart Section -->
+            <section id="screen-cart" class="hidden flex-1 flex flex-col bg-white overflow-hidden">
+                <header class="p-6 border-b border-slate-100 flex justify-between items-center">
+                    <h2 class="text-xl font-black text-slate-800">My Cart</h2>
+                    <button onclick="clearCart()" class="text-[10px] font-black text-slate-400 uppercase">Empty</button>
+                </header>
+                
+                <div id="cart-list" class="flex-1 overflow-y-auto p-6 space-y-4 no-scrollbar">
+                    <!-- Items will be injected here -->
+                </div>
+
+                <div class="p-8 bg-slate-50 border-t border-slate-100">
+                    <div class="flex justify-between items-center mb-6">
+                        <span class="text-slate-400 font-bold uppercase text-[10px]">Total Bill</span>
+                        <span id="cart-total" class="text-3xl font-black text-red-600">৳ 0.00</span>
+                    </div>
+                    <button onclick="checkout()" class="w-full bg-slate-900 text-white py-5 rounded-[2rem] font-black shadow-xl active:scale-95 transition-all">
+                        Complete Checkout
+                    </button>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Main Navigation Bar -->
+        <nav id="bottom-nav" class="hidden h-24 bg-white border-t border-slate-100 flex items-center justify-around px-6 shrink-0">
+            <button onclick="changeTab('dashboard')" class="tab-bar-item flex flex-col items-center gap-1" data-tab="dashboard">
+                <i data-lucide="layout-grid" class="w-6 h-6"></i>
+                <span class="text-[9px] font-black uppercase">Home</span>
+            </button>
+            <button onclick="changeTab('scanner')" class="tab-bar-item flex flex-col items-center gap-1" data-tab="scanner">
+                <i data-lucide="scan" class="w-6 h-6"></i>
+                <span class="text-[9px] font-black uppercase">Scan</span>
+            </button>
+            <button onclick="changeTab('cart')" class="tab-bar-item flex flex-col items-center gap-1 relative" data-tab="cart">
+                <i data-lucide="shopping-bag" class="w-6 h-6"></i>
+                <span id="cart-dot" class="hidden absolute top-0 right-1 w-2.5 h-2.5 bg-red-600 border-2 border-white rounded-full"></span>
+                <span class="text-[9px] font-black uppercase">Cart</span>
+            </button>
+        </nav>
+
+        <!-- Checkout Success Modal -->
+        <div id="modal-success" class="hidden fixed inset-0 z-[100] bg-slate-900/95 flex items-center justify-center p-6 backdrop-blur-md">
+            <div class="bg-white w-full rounded-[3rem] p-10 flex flex-col items-center text-center">
+                <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mb-6">
+                    <i data-lucide="check" class="w-10 h-10"></i>
+                </div>
+                <h3 class="text-2xl font-black text-slate-800 mb-2">Payment Paid!</h3>
+                <p id="ref-id" class="text-[10px] font-mono text-slate-400 mb-8 uppercase tracking-widest">#REF-000000</p>
+                <div id="qrcode" class="bg-white p-4 border border-slate-100 rounded-3xl mb-8 flex items-center justify-center"></div>
+                <button onclick="location.reload()" class="w-full bg-slate-900 text-white py-5 rounded-[2rem] font-black">Back to Home</button>
+            </div>
+        </div>
+
+        <!-- Notification Toast -->
+        <div id="toast" class="fixed bottom-32 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-8 py-4 rounded-[2rem] text-xs font-black shadow-2xl opacity-0 pointer-events-none transition-all z-[110]">
+            Item Added!
+        </div>
+
+    </div>
+
+    <script type="module">
+        import { doc, setDoc, getDoc, updateDoc, deleteDoc, collection, onSnapshot, query, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        const { auth, db, appId, isOnline } = window.swiftCart;
+        let user = null;
+        let cartItems = [];
+
+        // App Authentication (Only if online)
+        if (isOnline) {
+            onAuthStateChanged(auth, async (u) => {
+                if (u) {
+                    user = u;
+                    syncCart();
+                } else {
+                    await signInAnonymously(auth);
+                }
+            });
+        } else {
+            // Local storage fallback for VS Code preview
+            const localData = localStorage.getItem('swiftCart_local');
+            if(localData) cartItems = JSON.parse(localData);
+            renderCart();
+        }
+
+        lucide.createIcons();
+
+        // Gate Simulation Logic
+        window.unlockGate = function() {
+            document.getElementById('screen-gate').style.transform = 'translateY(-100%)';
+            document.getElementById('bottom-nav').classList.remove('hidden');
+            window.changeTab('dashboard');
+            setTimeout(() => {
+                document.getElementById('screen-gate').classList.add('hidden');
+            }, 700);
+            showToast("Welcome to Shwapno!");
+        };
+
+        // Tab Navigation Logic
+        window.changeTab = function(tabId) {
+            document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+            const target = document.getElementById('screen-' + tabId);
+            if (target) target.classList.remove('hidden');
+            
+            document.querySelectorAll('.tab-bar-item').forEach(item => {
+                item.classList.toggle('active', item.dataset.tab === tabId);
+            });
+            lucide.createIcons();
+        };
+
+        // Real-time Cart Sync
+        function syncCart() {
+            if(!user || !isOnline) return;
+            const q = collection(db, 'artifacts', appId, 'users', user.uid, 'cart');
+            onSnapshot(q, (snapshot) => {
+                cartItems = snapshot.docs.map(doc => ({ fid: doc.id, ...doc.data() }));
+                renderCart();
+            });
+        }
+
+        // Add Item
+        window.addItem = async function(barcode, name, price) {
+            if (isOnline && user) {
+                const existing = cartItems.find(i => i.barcode === barcode);
+                const col = collection(db, 'artifacts', appId, 'users', user.uid, 'cart');
+                if(existing) {
+                    await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'cart', existing.fid), { qty: existing.qty + 1 });
+                } else {
+                    await addDoc(col, { barcode, name, price, qty: 1 });
+                }
+            } else {
+                // Local Logic
+                const existing = cartItems.find(i => i.barcode === barcode);
+                if(existing) {
+                    existing.qty++;
+                } else {
+                    cartItems.push({ fid: Date.now().toString(), barcode, name, price, qty: 1 });
+                }
+                localStorage.setItem('swiftCart_local', JSON.stringify(cartItems));
+                renderCart();
+            }
+            showToast(`${name} Scanned!`);
+        };
+
+        // UI Render Cart
+        function renderCart() {
+            const list = document.getElementById('cart-list');
+            const totalEl = document.getElementById('cart-total');
+            const dot = document.getElementById('cart-dot');
+            list.innerHTML = '';
+            let total = 0;
+            
+            if(cartItems.length === 0) {
+                list.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-slate-300 gap-4 mt-20"><i data-lucide="shopping-cart" class="w-16 h-16 opacity-10"></i><p class="font-bold text-slate-400 text-center">Arafat Bhai, cart e kichu nei!</p></div>`;
+                dot.classList.add('hidden');
+            } else {
+                dot.classList.remove('hidden');
+                cartItems.forEach(item => {
+                    total += (item.price * item.qty);
+                    const div = document.createElement('div');
+                    div.className = "bg-white border border-slate-100 p-5 rounded-[2.5rem] flex items-center justify-between shadow-sm";
+                    div.innerHTML = `<div><h6 class="font-black text-slate-800 text-sm">${item.name}</h6><p class="text-xs text-red-600 font-bold">৳ ${item.price}</p></div><div class="flex items-center gap-4 bg-slate-50 px-4 py-2 rounded-2xl"><button onclick="updateQty('${item.fid}', -1)" class="text-slate-400"><i data-lucide="minus" class="w-3 h-3"></i></button><span class="font-black text-sm">${item.qty}</span><button onclick="updateQty('${item.fid}', 1)" class="text-red-600"><i data-lucide="plus" class="w-3 h-3"></i></button></div>`;
+                    list.appendChild(div);
+                });
+            }
+            totalEl.innerText = `৳ ${total.toFixed(2)}`;
+            lucide.createIcons();
+        }
+
+        // Update Qty
+        window.updateQty = async function(fid, delta) {
+            if (isOnline && user) {
+                const item = cartItems.find(i => i.fid === fid);
+                const dref = doc(db, 'artifacts', appId, 'users', user.uid, 'cart', fid);
+                if(item.qty + delta <= 0) await deleteDoc(dref);
+                else await updateDoc(dref, { qty: item.qty + delta });
+            } else {
+                const idx = cartItems.findIndex(i => i.fid === fid);
+                if(idx > -1) {
+                    cartItems[idx].qty += delta;
+                    if(cartItems[idx].qty <= 0) cartItems.splice(idx, 1);
+                    localStorage.setItem('swiftCart_local', JSON.stringify(cartItems));
+                    renderCart();
+                }
+            }
+        };
+
+        window.clearCart = async function() {
+            if(isOnline && user) {
+                for(const i of cartItems) await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'cart', i.fid));
+            } else {
+                cartItems = [];
+                localStorage.removeItem('swiftCart_local');
+                renderCart();
+            }
+        };
+
+        window.checkout = function() {
+            if(cartItems.length === 0) return showToast("Age scan korun!");
+            const rid = Math.random().toString(36).substring(7).toUpperCase();
+            document.getElementById('ref-id').innerText = `#REF-${rid}`;
+            const qrContainer = document.getElementById('qrcode');
+            qrContainer.innerHTML = '';
+            new QRCode(qrContainer, { text: rid, width: 140, height: 140 });
+            document.getElementById('modal-success').classList.remove('hidden');
+        };
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.opacity = '1';
+            t.style.transform = 'translate(-50%, -20px)';
+            setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%, 0)'; }, 2500);
+        }
+    </script>
+
+</body>
+</html>
